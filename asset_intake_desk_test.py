@@ -47,6 +47,16 @@ class Intake(unittest.IsolatedAsyncioTestCase):
         h=self.h;await h.send(OWNER,'/intake cue-a caption intro.vtt 100');await h.send(OWNER,'/intake cue-b caption alt.srt 200');await h.send(OWNER,'/intake snd-a audio mix.wav 400');self.assertNotIn('intro',(await h.send(REVIEW,'/queue caption'))[0]);self.assertIn('not in your review route',(await h.send(OTHER,'/queue caption'))[0]);self.assertIn('not available',(await h.send(REVIEW,'/claim 3'))[0]);self.assertIn('assigned reviewer',(await h.send(REVIEW,'/approve 1'))[0]);await h.send(REVIEW,'/claim 1');await h.send(REVIEW,'/approve 1');await h.send(REVIEW,'/claim 2');await h.send(REVIEW,'/reject 2 Need timing metadata');_,doc=await h.send(REVIEW,'/export caption');self.assertEqual(doc,'reference,kind,filename,declared_bytes\r\ncue-a,caption,intro.vtt,100\r\n');self.assertIn('Need timing',(await h.send(OWNER,'/mine'))[0]);self.assertNotIn('Need timing',(await h.send(OTHER,'/mine'))[0])
     async def test_private_role_and_self_claim(self):
         h=self.h;self.assertEqual(await h.send(GUEST,'/queue audio'),(None,None));self.assertEqual(await h.send(REVIEW,'/export caption','group'),(None,None));await h.send(OTHER,'/intake own-a audio clip.wav 100');self.assertIn('or is yours',(await h.send(OTHER,'/claim 1'))[0]);self.assertIn('not in your review route',(await h.send(OWNER,'/export caption'))[0])
+    async def test_queue_does_not_offer_self_claim_and_metadata_is_reopenable(self):
+        h=self.h;await h.send(OTHER,'/intake own-a audio clip.wav 100')
+        self.assertIn('No assets',(await h.send(OTHER,'/queue audio'))[0])
+        await h.send(OWNER,'/intake cue-a caption intro.vtt 100')
+        self.assertIn('not available',(await h.send(REVIEW,'/view 2'))[0])
+        await h.send(REVIEW,'/claim 2')
+        self.assertIn('intro.vtt',(await h.send(REVIEW,'/view 2'))[0])
+        self.assertIn('not available',(await h.send(OTHER,'/view 2'))[0])
+        self.assertEqual(await h.send(REVIEW,'/view 2','group'),(None,None))
+
     async def test_concurrent_duplicate_and_claim(self):
         h=self.h;bar=Barrier(4)
         def submit(i):

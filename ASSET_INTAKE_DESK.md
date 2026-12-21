@@ -6,11 +6,12 @@ Register asset metadata in a private review queue. Hosts configure approved subm
 /intake reel-a caption intro.vtt 1830
 /queue caption
 /claim 1
+/view 1
 /approve 1
 /export caption
 ```
 
-An assigned reviewer can also `/reject ID REASON`; the submitter sees the reason in `/mine`. Submitters cannot claim their own intake. Reviewers only list, claim or export their configured types. A private export lists approved references, kinds, filenames and declared sizes for the chosen route, not reviewer or submitter IDs, notes, pending assets or actual files. Filenames and references can themselves be sensitive; use private storage for any real queue. Extension validation is not content, integrity or MIME verification. A rejected reference remains reserved. The demo has no polling entry point and needs no actual bot token.
+An assigned reviewer can also `/reject ID REASON`; the submitter sees the reason in `/mine`. Submitters cannot claim their own intake, which is omitted from their reviewer queue. An assigned reviewer can reopen the metadata using `/view ID`. Reviewers only list, claim or export their configured types. A private export lists approved references, kinds, filenames and declared sizes for the chosen route, not reviewer or submitter IDs, notes, pending assets or actual files. Filenames and references can themselves be sensitive; use private storage for any real queue. Extension validation is not content, integrity or MIME verification. A rejected reference remains reserved. The demo has no polling entry point and needs no actual bot token.
 
 ```sh
 python -m pip install -e .

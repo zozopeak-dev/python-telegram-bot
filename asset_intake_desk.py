@@ -31,7 +31,7 @@ class Desk:
             try:return c.execute('INSERT INTO asset(reference,filename,kind,bytes,author) VALUES(?,?,?,?,?)',(ref,name,kind,int(size),who)).lastrowid
             except sqlite3.IntegrityError as e:raise ValueError('That asset reference is already registered.') from e
     def queue(self,kind,who):
-        with self.db() as c:return c.execute("SELECT id,kind,state FROM asset WHERE kind=? AND (state='queued' OR (state='review' AND reviewer=?)) ORDER BY id LIMIT 20",(kind,who)).fetchall()
+        with self.db() as c:return c.execute("SELECT id,kind,state FROM asset WHERE kind=? AND author<>? AND (state='queued' OR (state='review' AND reviewer=?)) ORDER BY id LIMIT 20",(kind,who,who)).fetchall()
     def mine(self,who):
         with self.db() as c:return c.execute('SELECT id,reference,filename,kind,state,note FROM asset WHERE author=? ORDER BY id LIMIT 20',(who,)).fetchall()
     def claim(self,n,who,routes):
@@ -39,6 +39,10 @@ class Desk:
             row=c.execute('SELECT kind,author,state FROM asset WHERE id=?',(n,)).fetchone()
             if not row or row['kind'] not in routes or row['state']!='queued' or row['author']==who:return None
             c.execute("UPDATE asset SET reviewer=?,state='review' WHERE id=?",(who,n));return c.execute('SELECT reference,filename,kind,bytes FROM asset WHERE id=?',(n,)).fetchone()
+    def view(self,n,who,routes):
+        with self.db() as c:
+            row=c.execute('SELECT reference,filename,kind,bytes,state FROM asset WHERE id=? AND reviewer=?',(n,who)).fetchone()
+            return row if row and row['kind'] in routes else None
     def decide(self,n,who,routes,state,note=None):
         if state not in ('approved','rejected'):raise ValueError('Decision must be approve or reject.')
         if state=='rejected' and (not note or not re.fullmatch(r'[A-Za-z0-9 .,:;_-]{1,100}',note)):raise ValueError('Rejection needs a short single-line reason.')
@@ -80,9 +84,12 @@ def build(token,desk,submitters,reviewers,*,request=None,updates=None):
                 else:await m.reply_document(BytesIO(desk.export(kind)),filename='approved-assets.csv',caption='Approved metadata only. No asset files, account IDs or review notes.')
             elif cmd=='/claim':
                 need(routes and len(args)==1,'Reviewers: /claim ID');r=desk.claim(number(args[0]),uid,routes);await say(f"Claimed {r['kind']} metadata: {r['reference']} · {r['filename']} · {r['bytes']:,} declared bytes." if r else 'Asset is not available in your route, is already claimed or is yours.')
+            elif cmd=='/view':
+                need(routes and len(args)==1,'Reviewers: /view ID');row=desk.view(number(args[0]),uid,routes)
+                await say(f"{row['reference']} · {row['filename']} · {row['bytes']:,} declared bytes · {row['state']}" if row else 'Asset is not available in your review assignments.')
             elif cmd in ('/approve','/reject'):
                 need(routes and (len(args)==1 if cmd=='/approve' else len(args)>=2),'Reviewers: /approve ID or /reject ID REASON');n=number(args[0]);status='approved' if cmd=='/approve' else 'rejected';desk.decide(n,uid,routes,status,' '.join(args[1:]) if status=='rejected' else None);await say(f'Asset #{n} metadata {status}.')
         except ValueError as e:await say(str(e))
         except sqlite3.Error:await say('The intake store is unavailable. Check asset state before retrying.')
-    for cmd in ('intake','mine','queue','claim','approve','reject','export'):app.add_handler(CommandHandler(cmd,h,filters=filters.ChatType.PRIVATE))
+    for cmd in ('intake','mine','queue','claim','view','approve','reject','export'):app.add_handler(CommandHandler(cmd,h,filters=filters.ChatType.PRIVATE))
     return app
