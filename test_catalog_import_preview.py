@@ -80,6 +80,21 @@ class Catalog(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):audit('sku,title,stock\nA-100,"unclosed,2',CATALOG)
         h=self.h;await h.seed();await self.upload('sku,title,stock\n'+'\n'.join(f'ITEM-{i},Sample,1' for i in range(13)))
         self.assertIn('split this batch',(await h.send(REVIEWER,'/preview 1'))[0]);self.assertIn('Split into batches',(await h.send(REVIEWER,'/approve 1 1'))[0])
+    async def test_preview_status_matches_whether_revision_can_be_approved(self):
+        h=self.h;await h.seed()
+        cases=(
+            ('sku,title,stock\nA-100,Amber lamp,3', 'no changes', 'There are no catalog changes'),
+            ('sku,title,stock\n'+'\n'.join(f'SPLIT-{i},Sample,3' for i in range(13)), 'split required', 'Split into batches'),
+            (BAD, 'blocked', 'validation issues'),
+            (GOOD, 'pending approval', 'approved. Nothing imported'),
+        )
+        for v,(csv,status,response) in enumerate(cases,1):
+            await self.upload(csv)
+            preview=(await h.send(REVIEWER,'/preview 1'))[0]
+            self.assertTrue(preview.splitlines()[0].endswith(' · '+status), preview)
+            self.assertIn(response,(await h.send(REVIEWER,f'/approve 1 {v}'))[0])
+        self.assertTrue((await h.send(REVIEWER,'/preview 1'))[0].splitlines()[0].endswith(' · approved'))
+
     async def test_staging_approval_race_cannot_leave_old_export_available(self):
         h=self.h;await h.seed();await self.upload(GOOD);gate=Barrier(2)
         def act(name):

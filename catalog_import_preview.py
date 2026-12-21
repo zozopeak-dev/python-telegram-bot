@@ -93,10 +93,21 @@ class Preview:
             db.execute('UPDATE batch SET revision=?,approved=NULL WHERE id=?',(v+1,n))
         return v+1,True
 
+    @staticmethod
+    def review_state(data):
+        if data['issues']:
+            return 'blocked', 'Cannot approve while validation issues remain.'
+        if len(data['rows']) > 12:
+            return 'split required', 'Split into batches of at most 12 rows to review every item in chat.'
+        if not any(row['mode'] != 'unchanged' for row in data['rows']):
+            return 'no changes', 'There are no catalog changes to approve.'
+        return 'pending approval', None
+
     def inspect(self,n,who):
         with self.db() as db:
             b=self.access(db,n,who);v=b['revision'];data=json.loads(self.existing(db,n,v))
-            state='approved' if b['approved']==v else 'blocked' if data['issues'] else 'pending approval'
+            state,_=self.review_state(data)
+            if b['approved']==v:state='approved'
         counts={k:sum(r['mode']==k for r in data['rows']) for k in ('add','update','unchanged')}
         lines=[f'Batch #{n} · revision {v} · {state}',f"{counts['add']} add · {counts['update']} update · {counts['unchanged']} unchanged"]
         lines+=data['issues'][:10]
@@ -111,9 +122,8 @@ class Preview:
             if who!=b['reviewer']:raise ValueError('Only the assigned reviewer can approve.')
             if v!=b['revision']:raise ValueError('Stale revision. Review the current CSV preview.')
             data=json.loads(self.existing(db,n,v))
-            if data['issues']:raise ValueError('Cannot approve while validation issues remain.')
-            if len(data['rows'])>12:raise ValueError('Split into batches of at most 12 rows to review every item in chat.')
-            if not any(r['mode']!='unchanged' for r in data['rows']):raise ValueError('There are no catalog changes to approve.')
+            _,reason=self.review_state(data)
+            if reason:raise ValueError(reason)
             db.execute('UPDATE batch SET approved=? WHERE id=?',(v,n))
 
     def export(self,n,who,v):
